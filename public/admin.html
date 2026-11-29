@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin dashboard</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<nav id="nav"></nav>
+<main>
+  <h1>Admin dashboard</h1>
+  <div class="stats" id="stats"></div>
+  <h2>All listings</h2><div id="items"></div>
+  <h2>All claims</h2><div id="claims"></div>
+</main>
+<script type="module">
+import { api, esc, getUser } from './js/app.js';
+const u = getUser();
+if (!u || u.role !== 'admin') location.href = '/';
+
+async function load() {
+  const [s, items, claims] = await Promise.all([api('/admin/stats'), api('/items'), api('/admin/claims')]);
+  document.getElementById('stats').innerHTML = Object.entries(s).map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('');
+  document.getElementById('items').innerHTML = items.map(i => `<div class="row">
+    <span><span class="tag ${i.type}">${i.type}</span> <b>${esc(i.title)}</b> by ${esc(i.owner?.name)}</span>
+    <span><select data-id="${i._id}" aria-label="Status">${['open', 'claimed', 'returned'].map(x => `<option ${x === i.status ? 'selected' : ''}>${x}</option>`).join('')}</select>
+    <button class="red" data-del="${i._id}">Delete</button></span></div>`).join('');
+  document.getElementById('claims').innerHTML = claims.map(c => `<div class="row"><span><b>${esc(c.item?.title)}</b> - ${esc(c.claimant?.name)}</span>
+    <span>${c.status} ${c.status === 'pending' ? `<button data-claim="approved" data-cid="${c._id}">Approve</button> <button class="red" data-claim="rejected" data-cid="${c._id}">Reject</button>` : ''}</span></div>`).join('');
+}
+
+document.body.onchange = async e => {
+  if (e.target.dataset.id) { await api('/items/' + e.target.dataset.id, { method: 'PUT', body: { status: e.target.value } }); load(); }
+};
+document.body.onclick = async e => {
+  const d = e.target.dataset;
+  try {
+    if (d.del && confirm('Delete this listing?')) await api('/items/' + d.del, { method: 'DELETE' });
+    else if (d.claim) await api(`/claims/${d.cid}/status`, { method: 'PUT', body: { status: d.claim } });
+    else return;
+    load();
+  } catch (err) { alert(err.message); }
+};
+load();
+</script>
+</body>
+</html>

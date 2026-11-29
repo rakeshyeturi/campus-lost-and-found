@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report an item</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<nav id="nav"></nav>
+<main>
+  <form class="form" id="reportForm" enctype="multipart/form-data">
+    <h2>Report an item</h2>
+    <label for="type">This item is</label>
+    <select name="type" id="type" required><option value="lost">Lost by me</option><option value="found">Found by me</option></select>
+    <label for="title">Item name</label><input name="title" id="title" required>
+    <label for="category">Category</label>
+    <select name="category" id="category" required><option>Electronics</option><option>Books</option><option>Accessories</option><option>Clothing</option><option>Keys</option><option>Documents</option><option>Other</option></select>
+    <div id="similar"></div>
+    <label for="description">Description</label><textarea name="description" id="description" required></textarea>
+    <label for="location">Where did you lose or find it?</label>
+    <select name="location" id="location" required></select>
+    <label for="date">Date</label><input type="date" name="date" id="date" required>
+    <label for="image">Photo (optional)</label><input type="file" name="image" id="image" accept="image/*">
+    <div class="msg" id="msg"></div>
+    <br><button>Submit report</button>
+  </form>
+</main>
+<script type="module">
+import { locationOptions } from './js/locations.js';
+document.getElementById('location').innerHTML = locationOptions('Choose block and room');
+import { api, esc, getUser, showMsg, fmtDate } from './js/app.js';
+if (!getUser()) location.href = '/auth.html';
+date.max = new Date().toISOString().split('T')[0];
+
+// duplicate item alert: look for similar open items when name or category changes
+async function checkSimilar() {
+  if (title.value.length < 3) return;
+  const found = await api(`/items/similar?title=${encodeURIComponent(title.value)}&category=${category.value}`);
+  similar.innerHTML = found.length ? '<div class="warn"><b>Similar items already reported:</b><br>' +
+    found.map(i => `${esc(i.title)} (${i.type}, ${esc(i.location)}, ${fmtDate(i.date)})`).join('<br>') + '</div>' : '';
+}
+title.onblur = checkSimilar; category.onchange = checkSimilar;
+
+reportForm.onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await api('/items', { method: 'POST', body: new FormData(reportForm) });
+    showMsg(msg, 'Report submitted!', true);
+    setTimeout(() => location.href = '/dashboard.html', 800);
+  } catch (err) { showMsg(msg, err.message); }
+};
+</script>
+</body>
+</html>

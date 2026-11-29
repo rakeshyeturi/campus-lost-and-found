@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My dashboard</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<nav id="nav"></nav>
+<main>
+  <h1>My dashboard</h1>
+  <h2>My listings</h2><div id="mine"></div>
+  <h2>Claims on my items</h2><div id="received"></div>
+  <h2>Claims I made</h2><div id="sent"></div>
+</main>
+<script type="module">
+import { api, esc, getUser, fmtDate } from './js/app.js';
+if (!getUser()) location.href = '/auth.html';
+
+async function load() {
+  const [mine, received, sent] = await Promise.all([api('/items/mine'), api('/claims/received'), api('/claims/mine')]);
+  document.getElementById('mine').innerHTML = mine.map(i => `<div class="row">
+    <span><span class="tag ${i.type}">${i.type}</span> <b>${esc(i.title)}</b> - ${esc(i.location)}, ${fmtDate(i.date)} (${i.status})</span>
+    <span><button class="grey" data-act="returned" data-id="${i._id}">Mark returned</button>
+    <button class="red" data-act="delete" data-id="${i._id}">Delete</button></span></div>`).join('') || '<p>You have not reported anything yet.</p>';
+  document.getElementById('received').innerHTML = received.map(c => `<div class="row">
+    <span><b>${esc(c.item?.title)}</b> - ${esc(c.claimant?.name)} (${esc(c.claimant?.email)}): "${esc(c.message)}" [${c.status}]</span>
+    ${c.status === 'pending' ? `<span><button data-claim="approved" data-id="${c._id}">Approve</button>
+    <button class="red" data-claim="rejected" data-id="${c._id}">Reject</button></span>` : ''}</div>`).join('') || '<p>No claims yet.</p>';
+  document.getElementById('sent').innerHTML = sent.map(c => `<div class="row"><span><b>${esc(c.item?.title)}</b></span><span>${c.status}</span></div>`).join('') || '<p>You have not claimed anything.</p>';
+}
+
+document.body.onclick = async e => {
+  const d = e.target.dataset;
+  if (!d.id) return;
+  try {
+    if (d.act === 'delete') { if (confirm('Delete this listing?')) await api('/items/' + d.id, { method: 'DELETE' }); }
+    else if (d.act) await api('/items/' + d.id, { method: 'PUT', body: { status: d.act } });
+    else if (d.claim) await api(`/claims/${d.id}/status`, { method: 'PUT', body: { status: d.claim } });
+    load();
+  } catch (err) { alert(err.message); }
+};
+load();
+</script>
+</body>
+</html>

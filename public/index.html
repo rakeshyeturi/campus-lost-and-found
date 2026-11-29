@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Campus Lost and Found</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-brand" href="/index.html">Campus Lost & Found</a>
+      <nav id="nav"></nav>
+      <div class="header-logo">
+        <img
+          src="/images/sai-logo.webp"
+          alt="Sai University Logo"
+          onerror="this.onerror=null; this.src='/images/sai-logo.png';"
+        >
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section
+      class="hero"
+      style="background-image: linear-gradient(90deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.82) 56%, rgba(255, 255, 255, 0.25) 100%), url('/images/sai-campus.jpg');"
+    >
+      <div class="hero-box">
+        <h1>Lost something on campus? Someone may have already found it.</h1>
+        <p>Search the listings below, or report what you lost or found so it can get back to its owner.</p>
+        <a class="btn btn-yellow" href="/report.html">Report an item</a>
+      </div>
+    </section>
+
+    <form class="filters" id="filters">
+      <input name="q" placeholder="Search keyword" aria-label="Keyword">
+      <select name="type" aria-label="Type">
+        <option value="">Lost and found</option>
+        <option value="lost">Lost</option>
+        <option value="found">Found</option>
+      </select>
+      <select name="category" aria-label="Category">
+        <option value="">All categories</option>
+        <option>Electronics</option>
+        <option>Books</option>
+        <option>Accessories</option>
+        <option>Clothing</option>
+        <option>Keys</option>
+        <option>Documents</option>
+        <option>Other</option>
+      </select>
+      <select name="location" id="locSel" aria-label="Location"></select>
+      <select name="sort" aria-label="Sort by date">
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+      </select>
+      <button type="submit">Search</button>
+    </form>
+
+    <div class="board-head">
+      <div>
+        <h2>Recently reported</h2>
+        <p id="count"></p>
+      </div>
+    </div>
+
+    <div class="board" id="board">
+      <section class="col lost">
+        <h3>Lost <span id="lostCount"></span></h3>
+        <div id="lostList"></div>
+      </section>
+      <section class="col found">
+        <h3>Found <span id="foundCount"></span></h3>
+        <div id="foundList"></div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="claimBox">
+    <h3 id="claimTitle"></h3>
+    <p>Describe something only the owner would know.</p>
+    <textarea id="claimMsg"></textarea>
+    <div class="msg" id="claimErr"></div>
+    <button id="sendClaim">Send claim</button>
+    <button class="grey" id="closeClaim">Cancel</button>
+  </dialog>
+
+  <script type="module">
+    import { locationOptions } from './js/locations.js';
+    document.getElementById('locSel').innerHTML = locationOptions('All locations', true);
+    import { api, esc, fmtDate, getUser, showMsg } from './js/app.js';
+
+    const box = document.getElementById('claimBox');
+    let currentItem = null;
+    const icons = {
+      Electronics: '🔌',
+      Books: '📚',
+      Accessories: '👜',
+      Clothing: '👕',
+      Keys: '🔑',
+      Documents: '📄',
+      Other: '📦'
+    };
+
+    function row(i) {
+      const pic = i.image
+        ? `<img class="pic" src="${esc(i.image)}" alt="${esc(i.title)}">`
+        : `<div class="pic" aria-hidden="true">${icons[i.category] || '📦'}</div>`;
+      return `<article class="item">${pic}
+        <div class="info">
+          <h4>${esc(i.title)}</h4>
+          <p class="meta">${esc(i.location)} | ${fmtDate(i.date)}</p>
+          <p class="desc">${esc(i.description)}</p>
+        </div>
+        <button data-id="${i._id}" data-title="${esc(i.title)}">${i.type === 'lost' ? 'I found this' : 'This is mine'}</button>
+      </article>`;
+    }
+
+    async function load() {
+      const params = new URLSearchParams(new FormData(document.getElementById('filters')));
+      [...params.keys()].forEach(k => !params.get(k) && params.delete(k));
+      params.set('status', 'open');
+      const items = await api('/items?' + params);
+      const lost = items.filter(i => i.type === 'lost');
+      const found = items.filter(i => i.type === 'found');
+
+      document.getElementById('count').textContent = items.length + ' open items on campus';
+      document.getElementById('lostCount').textContent = lost.length;
+      document.getElementById('foundCount').textContent = found.length;
+      document.getElementById('lostList').innerHTML = lost.map(row).join('') || '<p class="empty">No lost items match.</p>';
+      document.getElementById('foundList').innerHTML = found.map(row).join('') || '<p class="empty">No found items match.</p>';
+    }
+
+    document.getElementById('filters').onsubmit = e => { e.preventDefault(); load(); };
+    document.getElementById('board').onclick = e => {
+      if (!e.target.dataset.id) return;
+      if (!getUser()) return location.href = '/auth.html';
+      currentItem = e.target.dataset.id;
+      document.getElementById('claimTitle').textContent = 'Claim: ' + e.target.dataset.title;
+      document.getElementById('claimErr').style.display = 'none';
+      box.showModal();
+    };
+    document.getElementById('closeClaim').onclick = () => box.close();
+    document.getElementById('sendClaim').onclick = async () => {
+      try {
+        await api('/claims', { method: 'POST', body: { itemId: currentItem, message: document.getElementById('claimMsg').value } });
+        box.close();
+        alert('Claim sent. Track it on your dashboard.');
+      } catch (err) {
+        showMsg(document.getElementById('claimErr'), err.message);
+      }
+    };
+    load();
+  </script>
+</body>
+</html>
